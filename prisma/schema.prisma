@@ -1,0 +1,369 @@
+// QuitoWeb CRM — schema
+// Datasource defaults to SQLite for local dev; switch to postgresql for prod.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Auth & users ──────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  MANAGER
+  SALES_REP
+  READ_ONLY
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(SALES_REP)
+  avatarUrl    String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ownedCompanies Company[] @relation("CompanyOwner")
+  ownedContacts  Contact[] @relation("ContactOwner")
+  ownedLeads     Lead[]    @relation("LeadOwner")
+  ownedDeals     Deal[]    @relation("DealOwner")
+  assignedTasks  Task[]    @relation("TaskAssignee")
+  createdTasks   Task[]    @relation("TaskCreator")
+  activities     Activity[] @relation("ActivityUser")
+  notes          Note[]
+}
+
+// ─── Companies (B2B accounts) ──────────────────────────────────────────────────
+
+enum CompanyStatus {
+  PROSPECT
+  CUSTOMER
+  CHURNED
+  PARTNER
+}
+
+model Company {
+  id          String         @id @default(cuid())
+  name        String
+  domain      String?        @unique
+  industry    String?
+  size        String? // e.g. "1-10", "11-50", "51-200", "201-500", "500+"
+  website     String?
+  phone       String?
+  country     String?
+  city        String?
+  address     String?
+  status      CompanyStatus  @default(PROSPECT)
+  annualRevenue Float?
+  description String?
+  ownerId     String?
+  owner       User?          @relation("CompanyOwner", fields: [ownerId], references: [id])
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  contacts    Contact[]
+  leads       Lead[]
+  deals       Deal[]
+  tasks       Task[]
+  activities  Activity[]
+  notes       Note[]
+  tags        TagOnCompany[]
+
+  @@index([status])
+  @@index([ownerId])
+}
+
+// ─── Contacts ──────────────────────────────────────────────────────────────────
+
+model Contact {
+  id        String   @id @default(cuid())
+  firstName String
+  lastName  String
+  email     String?
+  phone     String?
+  title     String?
+  isPrimary Boolean  @default(false)
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  ownerId   String?
+  owner     User?    @relation("ContactOwner", fields: [ownerId], references: [id])
+  linkedinUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  leads      Lead[]
+  deals      Deal[]      @relation("DealPrimaryContact")
+  tasks      Task[]
+  activities Activity[]
+  notes      Note[]
+  tags       TagOnContact[]
+
+  @@index([companyId])
+  @@index([email])
+}
+
+// ─── Leads ─────────────────────────────────────────────────────────────────────
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  UNQUALIFIED
+  CONVERTED
+}
+
+enum LeadSource {
+  WEBSITE
+  REFERRAL
+  COLD_OUTREACH
+  EVENT
+  PARTNER
+  ADVERTISING
+  SOCIAL
+  OTHER
+}
+
+model Lead {
+  id          String     @id @default(cuid())
+  // capture fields (a lead may exist before becoming a contact)
+  firstName   String
+  lastName    String
+  email       String?
+  phone       String?
+  title       String?
+  companyName String?
+
+  source      LeadSource @default(WEBSITE)
+  status      LeadStatus @default(NEW)
+  score       Int        @default(0) // 0-100
+
+  // BANT qualification
+  hasBudget    Boolean?
+  hasAuthority Boolean?
+  hasNeed      Boolean?
+  timeline     String? // e.g. "0-3mo", "3-6mo", "6-12mo", ">12mo"
+
+  // optional links if already a known account
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  // when converted, link to the resulting deal
+  convertedDealId String? @unique
+  convertedDeal   Deal?   @relation("LeadConvertedDeal", fields: [convertedDealId], references: [id])
+  convertedAt     DateTime?
+
+  ownerId  String?
+  owner    User?    @relation("LeadOwner", fields: [ownerId], references: [id])
+
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tasks      Task[]
+  activities Activity[]
+  notes      Note[]
+
+  @@index([status])
+  @@index([ownerId])
+  @@index([source])
+}
+
+// ─── Deals / Opportunities ─────────────────────────────────────────────────────
+
+enum DealStage {
+  DISCOVERY
+  QUALIFICATION
+  PROPOSAL
+  NEGOTIATION
+  WON
+  LOST
+}
+
+model Deal {
+  id            String    @id @default(cuid())
+  name          String
+  stage         DealStage @default(DISCOVERY)
+  amount        Float     @default(0)
+  currency      String    @default("USD")
+  probability   Int       @default(20) // 0-100, defaulted by stage but editable
+  expectedCloseDate DateTime?
+  closedAt      DateTime?
+  lostReason    String?
+
+  companyId  String?
+  company    Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contactId  String?
+  contact    Contact? @relation("DealPrimaryContact", fields: [contactId], references: [id], onDelete: SetNull)
+
+  ownerId    String?
+  owner      User?    @relation("DealOwner", fields: [ownerId], references: [id])
+
+  description String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  fromLead   Lead?       @relation("LeadConvertedDeal")
+  tasks      Task[]
+  activities Activity[]
+  notes      Note[]
+  stageHistory DealStageHistory[]
+
+  @@index([stage])
+  @@index([ownerId])
+  @@index([expectedCloseDate])
+}
+
+model DealStageHistory {
+  id        String    @id @default(cuid())
+  dealId    String
+  deal      Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  fromStage DealStage?
+  toStage   DealStage
+  changedAt DateTime  @default(now())
+  changedBy String?
+
+  @@index([dealId])
+}
+
+// ─── Tasks / reminders / follow-ups ────────────────────────────────────────────
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum TaskType {
+  CALL
+  EMAIL
+  MEETING
+  FOLLOW_UP
+  TODO
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  title       String
+  description String?
+  type        TaskType     @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  dueAt       DateTime?
+  completedAt DateTime?
+
+  assigneeId String?
+  assignee   User?  @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  creatorId  String?
+  creator    User?  @relation("TaskCreator", fields: [creatorId], references: [id])
+
+  // any one of these may be set (or none for personal task)
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  leadId    String?
+  lead      Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  dealId    String?
+  deal      Deal?    @relation(fields: [dealId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([assigneeId])
+  @@index([dueAt])
+  @@index([completedAt])
+}
+
+// ─── Activities (call/email/meeting log) ───────────────────────────────────────
+
+enum ActivityType {
+  CALL
+  EMAIL
+  MEETING
+  NOTE
+  STATUS_CHANGE
+}
+
+model Activity {
+  id        String       @id @default(cuid())
+  type      ActivityType
+  subject   String
+  body      String?
+  occurredAt DateTime    @default(now())
+
+  userId    String?
+  user      User?    @relation("ActivityUser", fields: [userId], references: [id])
+
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  leadId    String?
+  lead      Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  dealId    String?
+  deal      Deal?    @relation(fields: [dealId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([occurredAt])
+  @@index([userId])
+}
+
+// ─── Notes ─────────────────────────────────────────────────────────────────────
+
+model Note {
+  id        String   @id @default(cuid())
+  body      String
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id])
+
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  leadId    String?
+  lead      Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  dealId    String?
+  deal      Deal?    @relation(fields: [dealId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─── Tagging ───────────────────────────────────────────────────────────────────
+
+model Tag {
+  id    String @id @default(cuid())
+  name  String @unique
+  color String @default("#64748b")
+
+  companies TagOnCompany[]
+  contacts  TagOnContact[]
+}
+
+model TagOnCompany {
+  companyId String
+  tagId     String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, tagId])
+}
+
+model TagOnContact {
+  contactId String
+  tagId     String
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([contactId, tagId])
+}
