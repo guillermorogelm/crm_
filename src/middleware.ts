@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
-const PUBLIC = new Set(["/login", "/forbidden"]);
+const PUBLIC_PREFIXES = ["/login", "/forbidden", "/capture", "/api/capture"];
 
 export default auth((req) => {
   const { pathname } = req.nextUrl;
@@ -9,7 +9,7 @@ export default auth((req) => {
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/favicon") ||
-    PUBLIC.has(pathname)
+    PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"))
   ) {
     return NextResponse.next();
   }

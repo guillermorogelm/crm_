@@ -1,9 +1,12 @@
 import PageHeader from "@/components/PageHeader";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import PipelineKanban from "@/components/PipelineKanban";
-import { ACTIVE_STAGES, DEAL_STAGES } from "@/lib/constants";
-import { formatMoney } from "@/lib/format";
+import KanbanBoard from "@/components/KanbanBoard";
+import { ACTIVE_STAGES, DEAL_STAGES, dealStageColor } from "@/lib/constants";
+import { formatMoney, shortDate } from "@/lib/format";
+import Avatar from "@/components/Avatar";
+import Icon from "@/components/Icon";
+import Badge from "@/components/Badge";
 
 export default async function DealsPage({
   searchParams,
@@ -33,17 +36,32 @@ export default async function DealsPage({
         title="Deals"
         subtitle={`${active.length} active · ${formatMoney(totalPipeline)} pipeline · ${formatMoney(
           weighted
-        )} weighted`}
+        )} weighted forecast`}
         actions={
           <div className="flex items-center gap-2">
-            <Link href="/deals?view=kanban" className={`btn-${view === "kanban" ? "primary" : "secondary"}`}>
-              Pipeline
-            </Link>
-            <Link href="/deals?view=list" className={`btn-${view === "list" ? "primary" : "secondary"}`}>
-              List
-            </Link>
-            <Link href="/deals/new" className="btn-primary">
-              + New Deal
+            <div className="flex bg-white border border-slate-200 rounded-md overflow-hidden text-sm shadow-sm">
+              <Link
+                href="/deals?view=kanban"
+                className={`px-3 py-1.5 ${
+                  view === "kanban" ? "bg-brand-50 text-brand-700 font-medium" : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                Pipeline
+              </Link>
+              <Link
+                href="/deals?view=list"
+                className={`px-3 py-1.5 border-l border-slate-200 ${
+                  view === "list" ? "bg-brand-50 text-brand-700 font-medium" : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                List
+              </Link>
+            </div>
+            <a href="/api/export/deals" className="btn-secondary btn-sm">
+              <Icon name="download" size={14} /> Export CSV
+            </a>
+            <Link href="/deals/new" className="btn-primary btn-sm">
+              <Icon name="plus" size={14} /> New Deal
             </Link>
           </div>
         }
@@ -52,7 +70,7 @@ export default async function DealsPage({
       <form className="card card-pad flex gap-3 items-end">
         <div>
           <label className="label">Owner</label>
-          <select name="ownerId" defaultValue={sp.ownerId ?? ""} className="select">
+          <select name="ownerId" defaultValue={sp.ownerId ?? ""} className="select min-w-[180px]">
             <option value="">All</option>
             {owners.map((u) => (
               <option key={u.id} value={u.id}>{u.name}</option>
@@ -60,55 +78,77 @@ export default async function DealsPage({
           </select>
         </div>
         <input type="hidden" name="view" value={view} />
-        <button className="btn-secondary" type="submit">Apply</button>
+        <button className="btn-secondary" type="submit">
+          <Icon name="filter" size={14} /> Apply
+        </button>
+        <div className="ml-auto text-xs text-slate-500 flex items-center gap-1">
+          <Icon name="sparkle" size={12} /> Drag cards to change stage
+        </div>
       </form>
 
       {view === "kanban" ? (
-        <PipelineKanban deals={deals} />
+        <KanbanBoard deals={deals} />
       ) : (
         <div className="card overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className="table-th">Name</th>
-                <th className="table-th">Company</th>
-                <th className="table-th">Stage</th>
-                <th className="table-th">Amount</th>
-                <th className="table-th">Probability</th>
-                <th className="table-th">Close date</th>
-                <th className="table-th">Owner</th>
-              </tr>
-            </thead>
-            <tbody>
-              {deals.map((d) => (
-                <tr key={d.id} className="table-row">
-                  <td className="table-td">
-                    <Link className="font-medium hover:text-brand-600" href={`/deals/${d.id}`}>
-                      {d.name}
-                    </Link>
-                  </td>
-                  <td className="table-td">
-                    {d.company ? (
-                      <Link className="hover:text-brand-600" href={`/companies/${d.company.id}`}>
-                        {d.company.name}
-                      </Link>
-                    ) : "—"}
-                  </td>
-                  <td className="table-td">
-                    {DEAL_STAGES.find((s) => s.key === d.stage)?.label}
-                  </td>
-                  <td className="table-td">{formatMoney(d.amount, d.currency)}</td>
-                  <td className="table-td">{d.probability}%</td>
-                  <td className="table-td">
-                    {d.expectedCloseDate
-                      ? new Date(d.expectedCloseDate).toLocaleDateString()
-                      : "—"}
-                  </td>
-                  <td className="table-td">{d.owner?.name ?? "—"}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-slate-50/70">
+                <tr>
+                  <th className="table-th">Name</th>
+                  <th className="table-th">Company</th>
+                  <th className="table-th">Stage</th>
+                  <th className="table-th">Amount</th>
+                  <th className="table-th">Probability</th>
+                  <th className="table-th">Close date</th>
+                  <th className="table-th">Owner</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {deals.map((d) => (
+                  <tr key={d.id} className="table-row">
+                    <td className="table-td">
+                      <Link
+                        className="font-medium hover:text-brand-600"
+                        href={`/deals/${d.id}`}
+                      >
+                        {d.name}
+                      </Link>
+                    </td>
+                    <td className="table-td">
+                      {d.company ? (
+                        <Link
+                          className="hover:text-brand-600"
+                          href={`/companies/${d.company.id}`}
+                        >
+                          {d.company.name}
+                        </Link>
+                      ) : "—"}
+                    </td>
+                    <td className="table-td">
+                      <Badge color={dealStageColor(d.stage)}>
+                        {DEAL_STAGES.find((s) => s.key === d.stage)?.label}
+                      </Badge>
+                    </td>
+                    <td className="table-td font-semibold tabular-nums">
+                      {formatMoney(d.amount, d.currency)}
+                    </td>
+                    <td className="table-td tabular-nums">{d.probability}%</td>
+                    <td className="table-td text-slate-600">
+                      {d.expectedCloseDate ? shortDate(d.expectedCloseDate) : "—"}
+                    </td>
+                    <td className="table-td">
+                      {d.owner ? (
+                        <div className="flex items-center gap-2">
+                          <Avatar name={d.owner.name} size="xs" />
+                          <span>{d.owner.name}</span>
+                        </div>
+                      ) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

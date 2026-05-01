@@ -8,16 +8,28 @@ from first contact through conversion and ongoing client management.
 
 | Module | Description |
 | --- | --- |
-| **Dashboard** | KPI cards (pipeline, weighted forecast, closed-won MTD, leads), pipeline-by-stage chart, lead-source pie, overdue/upcoming tasks, recent activity. |
-| **Leads** | Capture, list, filter, BANT qualification, status workflow (`NEW → CONTACTED → QUALIFIED / UNQUALIFIED → CONVERTED`), one-click convert to Company + Contact + Deal. |
-| **Companies** | B2B accounts with status (`PROSPECT / CUSTOMER / CHURNED / PARTNER`), contacts, deals, activities, notes, tasks. |
-| **Contacts** | People linked to companies; primary-contact flag; full activity timeline. |
-| **Deals** | Stage pipeline (`DISCOVERY → QUALIFICATION → PROPOSAL → NEGOTIATION → WON / LOST`) with kanban + list views, weighted-forecast math, stage history audit log, lost reasons. |
+| **Dashboard** | KPI cards with sparkline trends, 6-month closed-won + new-deals trend chart, pipeline-by-stage chart, lead-source pie, recent leads, overdue/upcoming tasks, recent activity. |
+| **My Work** | Personal home — tasks (overdue / today / this week), my deals, my leads, my recent activity. |
+| **Leads** | Capture, list, filter, BANT qualification, status workflow, one-click convert to Company + Contact + Deal. Pagination + CSV export. |
+| **Companies** | B2B accounts with status, contacts, deals, activities, notes, tasks. Pagination + CSV export. |
+| **Contacts** | People linked to companies; primary-contact flag; full activity timeline. Pagination + CSV export. |
+| **Deals** | Stage pipeline with **drag-and-drop kanban** + list views, weighted-forecast math, stage history audit log, lost reasons. CSV export. |
 | **Tasks** | Calls, emails, meetings, follow-ups, to-dos. Filters: open / today / overdue / completed. Assignable, priority-tagged, can be linked to any record. |
 | **Activities** | Global timeline of calls/emails/meetings/notes/status changes — also embedded on every record's detail page. |
-| **Reports** | Win rate, closed-won, pipeline by stage, leads by source, lead funnel, rep leaderboard, lost-reason summary. |
+| **Reports** | Win rate, closed-won, 6-month performance trend, pipeline by stage, leads by source, lead funnel, rep leaderboard, lost-reason summary. |
 | **Users** (admin) | Create/disable users, assign roles, reset passwords. |
 | **Settings** (admin/manager) | Reference data (stages, statuses, sources, roles, priorities). |
+| **Lead capture** (public) | `/capture` — unauthenticated form for prospects. Submissions land in the CRM as `NEW` leads, source `WEBSITE`. Embed/share the link. |
+
+## Power features
+
+- **Global ⌘K command palette** — fuzzy search across leads, companies, contacts, and deals + quick-action shortcuts (open in any page).
+- **Quick-add menu** — create any record from the topbar.
+- **Drag-and-drop pipeline** — move deals between stages by dragging cards; updates persist via server action with optimistic UI.
+- **CSV export** — every list view exports to CSV via `/api/export/[entity]`.
+- **Pagination** on all list views.
+- **Mobile-friendly** — sidebar collapses into a drawer; responsive layouts.
+- **Loading skeletons** + error boundary for a polished experience.
 
 ## Tech & Architecture
 
